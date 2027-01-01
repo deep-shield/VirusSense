@@ -1,122 +1,125 @@
 # VirusSense
 
-Офлайн-инструмент статического триажа подозрительных файлов на C++17.
-**Образец никогда не запускается** — только чтение байтов, user mode, без драйверов,
-не конфликтует с антивирусом. Работает на Windows и Linux (собственный PE-парсер,
-без зависимости от Windows API).
+Offline static triage tool for suspicious files, written in C++17.
+**Samples are never executed** — only their bytes are read, in user mode, without drivers,
+and without conflicting with antivirus software. It works on Windows and Linux (with its own PE parser,
+without a dependency on the Windows API).
 
-## Скриншоты
+## Screenshots
 
-![Сводка статического анализа](docs/screenshots/analysis-summary.png)
+![Static analysis summary](docs/screenshots/analysis-summary.png)
 
-![Декомпиляция через Ghidra](docs/screenshots/decompiled-running.png)
+![Ghidra decompilation in progress](docs/screenshots/decompiled-running.png)
 
-![Псевдокод функций](docs/screenshots/decompiled-functions.png)
+![Decompiled functions](docs/screenshots/decompiled-functions.png)
 
-## Что умеет
+## Features
 
-| Формат | Возможности |
+| Format | Capabilities |
 |---|---|
-| PE (`.exe/.dll/.sys/.scr`) | DOS/COFF/optional заголовки, секции + энтропия, импорты/экспорты, forwarders, imphash, TLS-callbacks, PDB из debug directory, .NET CLR, overlay (в т.ч. вложенные PE), packer hints (UPX/Themida/VMProtect/MPRESS..., RWX, EP-аномалии, динамический резолв API) |
-| Скрипты (`.bat/.cmd/.ps1/.py/.js/.vbs/.hta`) | ~120 опасных паттернов (encoded command, IEX, certutil/bitsadmin/mshta/regsvr32, wmic, schtasks, reg run, vssadmin/wbadmin/bcdedit, AMSI bypass, Defender exclusions...), обфускация (base64, hex, char-массивы, backticks, конкатенация, `%var:~n,m%`), **деобфускация 1-го уровня**: base64 → ASCII/UTF-16LE, `0xNN`-массивы, `Chr()`/`fromCharCode` цепи — декодированное сканируется как текст |
-| Архивы (`.zip/.rar/.7z`) | ZIP/ZIP64 — нативный парсер central directory; RAR4/RAR5 — нативный обход заголовков (имена, размеры, шифрование, solid); 7z — probe заголовка (полный листинг при сборке с libarchive). Поиск exe/скриптов/вложенных архивов, path traversal, double extensions, RTLO, ADS, zip-bomb ratio, парольные архивы. **Ничего не распаковывается на диск** |
-| Документы (`.doc/.xls/.docm/.xlsm/.pdf/.rtf`) | CFB-контейнер + **MS-OVBA декомпрессия VBA** → реальный исходник макросов → скан на AutoOpen/Shell/URLDownloadToFile; OOXML: `vbaProject.bin`, external relationships (remote template injection); PDF: /OpenAction /JS /Launch /EmbeddedFile + inflate FlateDecode-потоков; RTF: \objupdate, Equation.3 (CVE-2017-11882 surface), hex-embedded PE |
-| Прочее | SHA-256/MD5/imphash (без OpenSSL), энтропия Шеннона, ASCII/UTF-16 строки, IOC (URL/IP/onion/домены, Run-ключи, пути браузерных кредов/wallet/Discord/FTP, LSASS/mimikatz, stratum/xmrig, ransom notes, Discord/Telegram webhooks) |
+| PE (`.exe/.dll/.sys/.scr`) | DOS/COFF/optional headers, sections + entropy, imports/exports, forwarders, imphash, TLS callbacks, PDB from the debug directory, .NET CLR, overlay (including nested PE), packer hints (UPX/Themida/VMProtect/MPRESS..., RWX, EP anomalies, dynamic API resolution) |
+| Scripts (`.bat/.cmd/.ps1/.py/.js/.vbs/.hta`) | ~120 dangerous patterns (encoded commands, IEX, certutil/bitsadmin/mshta/regsvr32, wmic, schtasks, registry run keys, vssadmin/wbadmin/bcdedit, AMSI bypass, Defender exclusions...), obfuscation (base64, hex, char arrays, backticks, concatenation, `%var:~n,m%`), **one-level deobfuscation**: base64 → ASCII/UTF-16LE, `0xNN` arrays, `Chr()`/`fromCharCode` chains — decoded content is scanned as text |
+| Archives (`.zip/.rar/.7z`) | ZIP/ZIP64 — native central directory parser; RAR4/RAR5 — native header parsing (names, sizes, encryption, solid archives); 7z — header probe (full listing when built with libarchive). Searches for exe/scripts/nested archives, path traversal, double extensions, RTLO, ADS, zip-bomb ratio, password-protected archives. **Nothing is extracted to disk** |
+| Documents (`.doc/.xls/.docm/.xlsm/.pdf/.rtf`) | CFB container + **MS-OVBA decompression of VBA** → real macro source → scanning for AutoOpen/Shell/URLDownloadToFile; OOXML: `vbaProject.bin`, external relationships (remote template injection); PDF: /OpenAction /JS /Launch /EmbeddedFile + FlateDecode stream inflation; RTF: \objupdate, Equation.3 (CVE-2017-11882 surface), hex-embedded PE |
+| Other | SHA-256/MD5/imphash (without OpenSSL), Shannon entropy, ASCII/UTF-16 strings, IOCs (URLs/IPs/onion domains, Run keys, browser credential/wallet/Discord/FTP paths, LSASS/mimikatz, stratum/xmrig, ransom notes, Discord/Telegram webhooks) |
 
-## Поведенческая классификация
+## Behavioral classification
 
-21 правило поверх capability-тегов (AND из OR-групп): RAT, process hollowing,
-keylogger, ransomware (crypto и script), winlocker, dropper, stealer, wiper,
+21 rules built on capability tags (AND of OR groups): RAT, process hollowing,
+keylogger, ransomware (crypto and script), winlocker, dropper, stealer, wiper,
 miner, bind-shell backdoor, anti-analysis cluster, obfuscated downloader,
-PDF auto-JS, macro autoexec, persistence, webhook exfil, LSASS theft,
-packed+suspicious, weaponized archive. Каждое сработавшее правило попадает
-в отчёт с объяснением и индексами доказательств.
+PDF auto-JS, macro autoexec, persistence, webhook exfiltration, LSASS theft,
+packed+suspicious, weaponized archive. Each triggered rule is included in the report
+with an explanation and evidence indexes.
 
-## Скоринг
+## Scoring
 
-Сумма весов доказательств с **потолком на категорию** (api ≤ 45, rule ≤ 70,
+The sum of evidence weights with a **cap per category** (api ≤ 45, rule ≤ 70,
 script ≤ 45, doc ≤ 32, archive ≤ 26, obf ≤ 20, ioc ≤ 18, anomaly ≤ 18, pack ≤ 12...),
-итог clamp 0–100:
+with the final score clamped to 0–100:
 
 - `0–20` low · `21–50` medium · `51–80` high · `81–100` critical
 
-Отчёт всегда объясняет скор: список сработавших правил, API, IOC, аномалий.
+The report always explains the score: a list of triggered rules, APIs, IOCs, and anomalies.
 
-## Сборка
+## Build
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
-- Windows: MSVC (`cmake -G "Visual Studio 17 2022"`) или MinGW.
-- Обязательных внешних зависимостей **нет**.
-- Опционально: `zlib` (inflate OOXML/PDF потоков), `libarchive` (полный листинг 7z/RAR).
-  CMake находит их сам; без них функциональность деградирует честно и помечается в отчёте.
-- Тесты: `ctest --test-dir build` (unit + интеграционные синтетические образцы, Python 3).
+- Windows: MSVC (`cmake -G "Visual Studio 17 2022"`) or MinGW.
+- **No mandatory external dependencies**.
+- Optional: `zlib` (OOXML/PDF stream inflation), `libarchive` (full 7z/RAR listing).
+  CMake finds them automatically; without them functionality degrades honestly and is marked in the report.
+- Tests: `ctest --test-dir build` (unit + integration tests with synthetic samples, Python 3).
 
-## Использование
+For the Visual Studio ImGui project, set the `VCPKG_ROOT` and `CAPSTONE_ROOT` environment variables
+instead of using machine-specific absolute paths.
+
+## Usage
 
 ```bash
 virussense sample.exe
 virussense sample.ps1 --json report.json --md report.md
 virussense archive.zip --verbose --no-color
-virussense file.bin --quiet            # одна строка: score=NN verdict=...
-virussense file.bin --json -           # только JSON в stdout
+virussense file.bin --quiet            # one line: score=NN verdict=...
+virussense file.bin --json -           # JSON only on stdout
 ```
 
-Опции: `--json <path|->`, `--md <path|->` / `--markdown <path|->`, `--html <path|->`,
+Options: `--json <path|->`, `--md <path|->` / `--markdown <path|->`, `--html <path|->`,
 `--rules <path>`, `--explain`, `--no-color`, `--verbose/-v`, `--quiet/-q`, `--no-decode`,
 `--strings N`, `--min-len N` (2..4096),
 `--scan-limit MB`, `--max-entries N`,
 `--help`, `--version`.
 
-Коды возврата: `0` low · `1` medium · `2` high · `3` critical · `4` ошибка аргументов ·
-`10` ошибка I/O · `11` файл больше лимита. Удобно для CI/пайплайнов.
+Exit codes: `0` low · `1` medium · `2` high · `3` critical · `4` argument error ·
+`10` I/O error · `11` file exceeds the limit. Suitable for CI/pipelines.
 
-## Лимиты и безопасность
+## Limits and security
 
-- Вход ≤ **500 МБ** (больше — отказ, код 11).
-- Архивы: только листинг, guard 200 МБ на заявленный распакованный размер,
-  cap 20000 записей; чтение отдельных ZIP-записей (для VBA) ограничено 8 МБ.
+- Input ≤ **500 MB** (larger files are rejected with code 11).
+- Archives: listing only, guard 200 MB for the declared unpacked size,
+  cap of 20000 entries; reading individual ZIP entries (for VBA) is limited to 8 MB.
 - Core readers use bounded, checked reads; malformed input is rejected or marked incomplete. The shared JSON reader rejects nesting deeper than 64 levels. Resource limits still apply to hostile archives and decoded content.
-- Строки из файла никогда не выполняются; декодированные слои — только текстовый скан.
-- Реальную малварь тестировать **только в изолированной VM**.
+- Strings from files are never executed; decoded layers are scanned only as text.
+- Test real malware **only in an isolated VM**.
 - Do not disable SAC/WDAC or modify trust stores to run this project.
 
-## Архитектура
+## Architecture
 
 ```
 src/
-├── main.cpp                  # CLI, оркестрация, exit codes
+├── main.cpp                  # CLI, orchestration, exit codes
 ├── core/                     # types, bounds-reader, entropy, MD5/SHA-256,
 │                             # file_type (magic+ext), strings, JSON-writer, scoring
-├── intel/                    # api_db (~160 WinAPI с весами), rule_db (21 правило),
-│                             # ioc_patterns (regex+literal, дедуп, капы)
-├── parsers/                  # pe_parser, script_parser (+деобфускация),
+├── intel/                    # api_db (~160 WinAPI entries with weights), rule_db (21 rules),
+│                             # ioc_patterns (regex+literal, deduplication, caps)
+├── parsers/                  # pe_parser, script_parser (+deobfuscation),
 │                             # archive_parser (ZIP/ZIP64/RAR4/RAR5/7z),
 │                             # cfb (OLE2), ovba (MS-OVBA), doc_parser
 └── report/                   # console (ANSI/VT), JSON, Markdown
-tests/                        # unit (CTest) + генератор синтетических образцов
+tests/                        # unit tests (CTest) + synthetic sample generator
 ```
 
-## Известные ограничения (честно)
+## Known limitations
 
-- ZIP/RAR CRC не проверяются: парсер проверяет структуру и метаданные, но не целостность данных.
-- PDF Flate scan использует границы `stream`/`endstream`, а не `/Length`; часть нестандартных stream может быть пропущена.
-- Проверка collisions для report path не атомарна при параллельных изменениях файловой системы.
-- 7z без libarchive — только метаданные заголовка (encoded header требует кодек).
-- .NET: метаданные CLR, IL-тела не дизассемблируются.
-- ELF/Mach-O — только строки/IOC.
-- imphash — приближение к Mandiant: ординалы не резолвятся в имена.
-- Capstone-дизассемблер, YARA и VirusTotal-by-hash — в roadmap, не в этом билде.
+- ZIP/RAR CRC values are not verified: the parser checks structure and metadata, but not data integrity.
+- PDF Flate scanning uses `stream`/`endstream` boundaries, not `/Length`; some non-standard streams may be skipped.
+- Report path collision checks are not atomic when files change in parallel.
+- 7z without libarchive provides header metadata only (encoded headers require a codec).
+- .NET: CLR metadata is read, but IL bodies are not disassembled.
+- ELF/Mach-O: strings/IOCs only.
+- imphash is an approximation of Mandiant: ordinals are not resolved to names.
+- Capstone disassembler, YARA, and VirusTotal-by-hash are in the roadmap, not in this build.
 
 ## Roadmap
 
-1. Capstone: базовый дизассемблер EP + поиск RWX-стабов.
-2. YARA-правила (опциональный движок).
-3. VirusTotal lookup по SHA-256 (отдельный opt-in флаг, сеть выключена по умолчанию).
-4. GUI / batch-режим, каталог-скан.
+1. Capstone: basic EP disassembly + RWX stub search.
+2. YARA rules (optional engine).
+3. VirusTotal lookup by SHA-256 (separate opt-in flag, network disabled by default).
+4. GUI / batch mode, directory scanning.
 
 ## ImGui + Capstone viewer (Windows)
 
@@ -125,7 +128,7 @@ tests/                        # unit (CTest) + генератор синтети
 - The resulting files are `build-vs/Release/virussense.exe` and `build-vs/Release/virussense_imgui.exe`.
 - The ImGui window runs the shared analyzer in-process and reads its JSON report from a temporary file. It does not launch a child `virussense.exe`, so application-control policy for a separate CLI binary does not block the Analyze action. The console target remains available as `virussense.exe`.
 - The Inspection tabs are populated from the JSON report. The Code tab statically decodes x86/x64 executable sections with Capstone 5.0.6 and provides a section selector; the analyzed file is never executed.
-- The Code tab also displays UTF-8, UTF-16LE and UTF-16BE text scripts, with an ASCII case-insensitive line filter. Text display is capped at 16 MiB and says when truncated.
+- The Code tab also displays UTF-8, UTF-16LE and UTF-16BE text scripts, with an ASCII case-insensitive line filter. Text display is capped at 16 MiB and reports when truncated.
 - Each disassembly is bounded to 4 MiB of code, 200000 instructions, and approximately 4 MiB of text output. At most 256 executable sections are listed. This is disassembly, not source-code recovery.
 - The Functions tab provides an approximate RVA call map with direct calls/jumps, resolvable IAT API names, incoming/outgoing references, range-aware string xrefs, and static hints for anti-debugging, dynamic API resolution, possible XOR loops, and injection API sequences. The Graph tab renders the selected function's local call graph, including root and self-edges. These are heuristic views, not a full control-flow graph or a decompiler. The separate Decompiled tab uses the official Ghidra headless engine; libghidra and deglyph are not used.
 - Rebuilding an executable invalidates its Authenticode signature. Sign the final build through your normal organizational process before runtime testing; do not disable SAC/WDAC or add exclusions.
@@ -133,12 +136,12 @@ tests/                        # unit (CTest) + генератор синтети
 
 ## ImGui workspace UI
 
-- The header displays the user-supplied avatar through WIC and a DirectX 11 shader resource view. The JPEG is embedded as `RCDATA` resource 101 in `virussense_imgui.exe` by `resources.rc`.
+- The header displays an avatar through WIC and a DirectX 11 shader resource view. A generic placeholder is included in `assets/avatar.jpg`; replace it with your own image if desired. The JPEG is embedded as `RCDATA` resource 101 in `virussense_imgui.exe` by `resources.rc`.
 - The build also copies the avatar into `build-vs/<Configuration>/assets/`; the external asset is a fallback when the embedded resource cannot be decoded.
 - The **Settings** button provides avatar visibility and dark/light theme controls. The dark theme uses Discord-inspired slate and blurple accents; it is not a Discord clone.
 - If the image cannot be loaded, the header falls back to initials instead of failing.
 - In-process analyzer failures include the exit code and, when available, JSON parsing diagnostics in a font-safe English format.
-- The avatar is user-supplied. Ensure you have distribution rights before publishing it.
+- Replace the placeholder avatar with your own image if desired, and ensure you have distribution rights before publishing it.
 
 ## Ghidra pseudocode and embedded avatar (Windows)
 
@@ -201,7 +204,7 @@ tests/                        # unit (CTest) + генератор синтети
 - **Accuracy:** confidence describes evidence availability, not a probability of safety. Static analysis can miss packed or dynamic behavior; a low score is not a guarantee.
 - **Documentation:** see `docs/understanding-mode.md` for the delivered batch and `docs/roadmap-115.md` for the 115-item planning backlog. Backlog items are not completion claims.
 
-## Лицензия
+## License
 
-MIT. Инструмент для защиты и исследований; статический скор — не приговор,
-проверяйте находки перед действиями.
+MIT. Tool for defense and research; a static score is not a verdict,
+verify findings before taking action.
