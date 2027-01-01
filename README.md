@@ -1,0 +1,205 @@
+# VirusSense
+
+Офлайн-инструмент статического триажа подозрительных файлов на C++17.
+**Образец никогда не запускается** — только чтение байтов, user mode, без драйверов,
+не конфликтует с антивирусом. Работает на Windows и Linux (собственный PE-парсер,
+без зависимости от Windows API).
+
+## Скриншоты
+
+![VirusSense ImGui workspace](docs/screenshots/imgui-workspace.png)
+
+![Проверка Authenticode-подписи](docs/screenshots/authenticode-check.png)
+
+## Что умеет
+
+| Формат | Возможности |
+|---|---|
+| PE (`.exe/.dll/.sys/.scr`) | DOS/COFF/optional заголовки, секции + энтропия, импорты/экспорты, forwarders, imphash, TLS-callbacks, PDB из debug directory, .NET CLR, overlay (в т.ч. вложенные PE), packer hints (UPX/Themida/VMProtect/MPRESS..., RWX, EP-аномалии, динамический резолв API) |
+| Скрипты (`.bat/.cmd/.ps1/.py/.js/.vbs/.hta`) | ~120 опасных паттернов (encoded command, IEX, certutil/bitsadmin/mshta/regsvr32, wmic, schtasks, reg run, vssadmin/wbadmin/bcdedit, AMSI bypass, Defender exclusions...), обфускация (base64, hex, char-массивы, backticks, конкатенация, `%var:~n,m%`), **деобфускация 1-го уровня**: base64 → ASCII/UTF-16LE, `0xNN`-массивы, `Chr()`/`fromCharCode` цепи — декодированное сканируется как текст |
+| Архивы (`.zip/.rar/.7z`) | ZIP/ZIP64 — нативный парсер central directory; RAR4/RAR5 — нативный обход заголовков (имена, размеры, шифрование, solid); 7z — probe заголовка (полный листинг при сборке с libarchive). Поиск exe/скриптов/вложенных архивов, path traversal, double extensions, RTLO, ADS, zip-bomb ratio, парольные архивы. **Ничего не распаковывается на диск** |
+| Документы (`.doc/.xls/.docm/.xlsm/.pdf/.rtf`) | CFB-контейнер + **MS-OVBA декомпрессия VBA** → реальный исходник макросов → скан на AutoOpen/Shell/URLDownloadToFile; OOXML: `vbaProject.bin`, external relationships (remote template injection); PDF: /OpenAction /JS /Launch /EmbeddedFile + inflate FlateDecode-потоков; RTF: \objupdate, Equation.3 (CVE-2017-11882 surface), hex-embedded PE |
+| Прочее | SHA-256/MD5/imphash (без OpenSSL), энтропия Шеннона, ASCII/UTF-16 строки, IOC (URL/IP/onion/домены, Run-ключи, пути браузерных кредов/wallet/Discord/FTP, LSASS/mimikatz, stratum/xmrig, ransom notes, Discord/Telegram webhooks) |
+
+## Поведенческая классификация
+
+21 правило поверх capability-тегов (AND из OR-групп): RAT, process hollowing,
+keylogger, ransomware (crypto и script), winlocker, dropper, stealer, wiper,
+miner, bind-shell backdoor, anti-analysis cluster, obfuscated downloader,
+PDF auto-JS, macro autoexec, persistence, webhook exfil, LSASS theft,
+packed+suspicious, weaponized archive. Каждое сработавшее правило попадает
+в отчёт с объяснением и индексами доказательств.
+
+## Скоринг
+
+Сумма весов доказательств с **потолком на категорию** (api ≤ 45, rule ≤ 70,
+script ≤ 45, doc ≤ 32, archive ≤ 26, obf ≤ 20, ioc ≤ 18, anomaly ≤ 18, pack ≤ 12...),
+итог clamp 0–100:
+
+- `0–20` low · `21–50` medium · `51–80` high · `81–100` critical
+
+Отчёт всегда объясняет скор: список сработавших правил, API, IOC, аномалий.
+
+## Сборка
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+```
+
+- Windows: MSVC (`cmake -G "Visual Studio 17 2022"`) или MinGW.
+- Обязательных внешних зависимостей **нет**.
+- Опционально: `zlib` (inflate OOXML/PDF потоков), `libarchive` (полный листинг 7z/RAR).
+  CMake находит их сам; без них функциональность деградирует честно и помечается в отчёте.
+- Тесты: `ctest --test-dir build` (unit + интеграционные синтетические образцы, Python 3).
+
+## Использование
+
+```bash
+virussense sample.exe
+virussense sample.ps1 --json report.json --md report.md
+virussense archive.zip --verbose --no-color
+virussense file.bin --quiet            # одна строка: score=NN verdict=...
+virussense file.bin --json -           # только JSON в stdout
+```
+
+Опции: `--json <path|->`, `--md <path|->` / `--markdown <path|->`, `--html <path|->`,
+`--rules <path>`, `--explain`, `--no-color`, `--verbose/-v`, `--quiet/-q`, `--no-decode`,
+`--strings N`, `--min-len N` (2..4096),
+`--scan-limit MB`, `--max-entries N`,
+`--help`, `--version`.
+
+Коды возврата: `0` low · `1` medium · `2` high · `3` critical · `4` ошибка аргументов ·
+`10` ошибка I/O · `11` файл больше лимита. Удобно для CI/пайплайнов.
+
+## Лимиты и безопасность
+
+- Вход ≤ **500 МБ** (больше — отказ, код 11).
+- Архивы: только листинг, guard 200 МБ на заявленный распакованный размер,
+  cap 20000 записей; чтение отдельных ZIP-записей (для VBA) ограничено 8 МБ.
+- Core readers use bounded, checked reads; malformed input is rejected or marked incomplete. The shared JSON reader rejects nesting deeper than 64 levels. Resource limits still apply to hostile archives and decoded content.
+- Строки из файла никогда не выполняются; декодированные слои — только текстовый скан.
+- Реальную малварь тестировать **только в изолированной VM**.
+- Do not disable SAC/WDAC or modify trust stores to run this project.
+
+## Архитектура
+
+```
+src/
+├── main.cpp                  # CLI, оркестрация, exit codes
+├── core/                     # types, bounds-reader, entropy, MD5/SHA-256,
+│                             # file_type (magic+ext), strings, JSON-writer, scoring
+├── intel/                    # api_db (~160 WinAPI с весами), rule_db (21 правило),
+│                             # ioc_patterns (regex+literal, дедуп, капы)
+├── parsers/                  # pe_parser, script_parser (+деобфускация),
+│                             # archive_parser (ZIP/ZIP64/RAR4/RAR5/7z),
+│                             # cfb (OLE2), ovba (MS-OVBA), doc_parser
+└── report/                   # console (ANSI/VT), JSON, Markdown
+tests/                        # unit (CTest) + генератор синтетических образцов
+```
+
+## Известные ограничения (честно)
+
+- ZIP/RAR CRC не проверяются: парсер проверяет структуру и метаданные, но не целостность данных.
+- PDF Flate scan использует границы `stream`/`endstream`, а не `/Length`; часть нестандартных stream может быть пропущена.
+- Проверка collisions для report path не атомарна при параллельных изменениях файловой системы.
+- 7z без libarchive — только метаданные заголовка (encoded header требует кодек).
+- .NET: метаданные CLR, IL-тела не дизассемблируются.
+- ELF/Mach-O — только строки/IOC.
+- imphash — приближение к Mandiant: ординалы не резолвятся в имена.
+- Capstone-дизассемблер, YARA и VirusTotal-by-hash — в roadmap, не в этом билде.
+
+## Roadmap
+
+1. Capstone: базовый дизассемблер EP + поиск RWX-стабов.
+2. YARA-правила (опциональный движок).
+3. VirusTotal lookup по SHA-256 (отдельный opt-in флаг, сеть выключена по умолчанию).
+4. GUI / batch-режим, каталог-скан.
+
+## ImGui + Capstone viewer (Windows)
+
+- `VirusSenseImGui.vcxproj` is a separate target; the existing CLI and Win32 GUI remain available.
+- Build `VirusSense.sln` with Visual Studio, platform `x64`, configuration `Release`.
+- The resulting files are `build-vs/Release/virussense.exe` and `build-vs/Release/virussense_imgui.exe`.
+- The ImGui window runs the shared analyzer in-process and reads its JSON report from a temporary file. It does not launch a child `virussense.exe`, so application-control policy for a separate CLI binary does not block the Analyze action. The console target remains available as `virussense.exe`.
+- The Inspection tabs are populated from the JSON report. The Code tab statically decodes x86/x64 executable sections with Capstone 5.0.6 and provides a section selector; the analyzed file is never executed.
+- The Code tab also displays UTF-8, UTF-16LE and UTF-16BE text scripts, with an ASCII case-insensitive line filter. Text display is capped at 16 MiB and says when truncated.
+- Each disassembly is bounded to 4 MiB of code, 200000 instructions, and approximately 4 MiB of text output. At most 256 executable sections are listed. This is disassembly, not source-code recovery.
+- The Functions tab provides an approximate RVA call map with direct calls/jumps, resolvable IAT API names, incoming/outgoing references, range-aware string xrefs, and static hints for anti-debugging, dynamic API resolution, possible XOR loops, and injection API sequences. The Graph tab renders the selected function's local call graph, including root and self-edges. These are heuristic views, not a full control-flow graph or a decompiler. The separate Decompiled tab uses the official Ghidra headless engine; libghidra and deglyph are not used.
+- Rebuilding an executable invalidates its Authenticode signature. Sign the final build through your normal organizational process before runtime testing; do not disable SAC/WDAC or add exclusions.
+- ImGui 1.93.1 uses the Win32 and DirectX 11 backends. Automated execution can be blocked by Windows Application Control; do not disable SAC/WDAC or change trust settings to run it.
+
+## ImGui workspace UI
+
+- The header displays the user-supplied avatar through WIC and a DirectX 11 shader resource view. The JPEG is embedded as `RCDATA` resource 101 in `virussense_imgui.exe` by `resources.rc`.
+- The build also copies the avatar into `build-vs/<Configuration>/assets/`; the external asset is a fallback when the embedded resource cannot be decoded.
+- The **Settings** button provides avatar visibility and dark/light theme controls. The dark theme uses Discord-inspired slate and blurple accents; it is not a Discord clone.
+- If the image cannot be loaded, the header falls back to initials instead of failing.
+- In-process analyzer failures include the exit code and, when available, JSON parsing diagnostics in a font-safe English format.
+- The avatar is user-supplied. Ensure you have distribution rights before publishing it.
+
+## Ghidra pseudocode and embedded avatar (Windows)
+
+- The **Decompiled** tab invokes the official Ghidra 11.4.2 headless analyzer as an external engine. Ghidra is Apache-2.0 licensed; this is not a libghidra integration or a complete Ghidra clone.
+- Java 21 is required. The tested local installation is `tools/ghidra` beside the project. For another installation, set `VIRUSSENSE_GHIDRA_HOME` or enter **Settings -> Ghidra home (optional)**. The expected file is `support/analyzeHeadless.bat` below that directory. The C++ loader starts `java.exe` directly with `-Djava.system.class.loader=ghidra.GhidraClassLoader`; it does not invoke `cmd.exe` or a shell batch file.
+- `ghidra_scripts/DecompileVirusSense.java` is copied next to the ImGui executable during the build. The loader also checks the project script directory. The script emits an explicit `VirusSense-Status: OK` or `VirusSense-Status: ERROR` prefix; the C++ loader accepts pseudocode only after validating that status and exposes diagnostics in the tab.
+- Select a PE file, press **Analyze**, open **Decompiled**, and press **Decompile selected** or **Decompile all**. The worker runs in the background so the UI remains responsive. Selected mode uses the function RVA from the current code map; if Ghidra finds only a containing function, the output explicitly reports its actual entry RVA.
+- A successful import creates a reusable temporary Ghidra project keyed by sample path/hash and Ghidra home/script identity. Repeated work on the same sample uses `-process ... -noanalysis` instead of importing it again. Failed or changed work is discarded, and the reusable project is removed during application shutdown.
+- The export is capped at 80 functions by default, 30 seconds per function, a 300000 ms process timeout, 4 MiB of script output, and an 8 MiB GUI display buffer. Truncation and errors are shown in the tab.
+- Ghidra imports the sample as data for static analysis. The sample is never executed. Pseudocode can contain incomplete names, types, and control flow; review it before drawing conclusions.
+- The avatar is embedded in the exe as a Windows resource. Keep the external `assets/avatar.jpg` only as a fallback. Ensure you have distribution rights before publishing either form.
+- Rebuilding invalidates Authenticode signatures. Use your normal signing process and do not disable SAC/WDAC or change trust settings to run an unsigned candidate.
+
+## ImGui analysis workspace: Graph, Diff, caching, and cancellation
+
+- **Code**, **Functions**, and **Decompiled** are synchronized by the selected function RVA and PE section index. Changing the primary file or reloading the code map invalidates the old map and decompilation job; stale worker completions are discarded.
+- **String references** are filtered to the selected function range before the 256-reference cap is applied. The UI shows up to 32 references and reports truncation. RIP-relative, absolute, and immediate operands are heuristic candidates; unresolved indirect references are not invented.
+- **Graph** is a local, approximate call-graph view. It includes edges from the root and explicit self-call loops. The separate **CFG** tab shows approximate basic blocks and direct/conditional/fallthrough edges; neither view is a complete CFG or source-code recovery.
+- **Diff** performs a semantic comparison of two JSON reports produced by the same analyzer, including hashes, verdict, entry point/image base, imports, sections, strings sample, rules, behaviors, IOCs, evidence, archive entries, and macro modules. It is not a complete binary or pseudocode diff.
+- Analysis, diff, Ghidra, and cross-function xref work run in background workers. Cancellation is cooperative and is checked during long parser/string/IOC phases and while waiting for analyzer serialization. Closing the window joins the workers. The xref worker uses an independent document snapshot, supports **Cancel xref search**, discards results from stale file/map generations, and verifies the content hash again before publishing successful entries.
+- Analysis cache identity includes the content SHA-256, full path, file name, extension, and analyzer options. Reports are accepted only when their file identity and SHA-256 match the analyzed snapshot. Decompile cache identity additionally includes the function RVA, Ghidra home, script path/hash, and engine limits. Changing file contents requires a new analysis or decompilation.
+- The analyzer remains static-only: samples are read as bytes and are never executed. Pseudocode and heuristic hints require manual verification.
+- Building all targets does not guarantee that Windows will permit execution. Application Control can block generated binaries; do not disable SAC/WDAC, add exclusions, or change trust stores to work around that policy.
+
+## Advanced static workspace (CFG, xrefs, export, clustering, bookmarks)
+
+- **CFG** builds an approximate basic-block graph for the selected function from bounded Capstone disassembly. It records direct branch, conditional branch, and fallthrough edges. Indirect jumps, overlapping function ranges, malformed input, and instruction/block limits can make the graph partial; notes are shown in the tab.
+- **Xrefs** searches string references across all approximate function ranges in one pass per section. It also searches function-map entries for API names, RVAs, and direct calls. The all-function search has a global 200000-instruction budget and a 1024-result cap; the view shows at most 128 string matches and 64 map matches. Results are heuristic and require manual verification.
+- **Export** offers call-graph DOT, call-graph GraphML, function-map JSON, raw analyzer JSON, and a Markdown workspace report through a save dialog. Export verifies volume/file identity, protects against path aliases and hardlinks, and uses temporary-file replacement. It never intentionally overwrites the input sample. DOT/GraphML include direct calls and self-edges; JSON/Markdown are static exports, not executable content.
+- **Cluster** collects up to 64 analyzed samples in the current workspace. It uses exact SHA-256 duplicates, nonempty equal imphash, and conservative Jaccard thresholds (imports 0.80, sections 0.85, strings 0.75) with deterministic connected components. Clusters are triage hints, not proof of malware family or verdict.
+- **Bookmarks** saves function RVA, sample path/hash, and a note in `%LOCALAPPDATA%\VirusSense\bookmarks.json`. The file is limited to 1024 entries, 4096 bytes per note, and 64 MiB of serialized JSON. Loading requires a nonempty valid path, a 64-character SHA-256, an exact non-negative integer RVA literal, and valid UTF-8 notes. The file is replaced atomically. **Open** verifies the saved content hash, reanalyzes the sample, and selects the saved function when it is present.
+- All new analysis remains static-only. No sample is executed, and no SAC/WDAC bypass, trust-store change, libghidra integration, or external publication is part of these features.
+
+## Research Workspace 2.0 (offline and local-only)
+
+- The existing offline analyzer and local WinAPI signature database are preserved. No network service is required, and samples are never executed.
+- **Custom rules:** use `--rules <path>` with a JSON file containing a `rules` array. Each rule has a unique `custom:` ID (8-256 bytes), `family`, `description`, `weight`, `severity`, nonempty `any_of` tag groups, and `min_evidence` from 1 to the group count. Limits are 1 MiB input, 256 rules, 32 groups per rule, 16 tags per group, and 256 bytes per tag. Empty groups, zero `min_evidence`, output-path collisions, and evaluation-budget exhaustion are rejected; partial custom results are never scored or cached. Custom hits are appended after built-in rules and are included in scoring.
+- **Behavior map:** JSON reports include a deterministic `behavior_map` with heuristic technique-style labels, tactics, and evidence references. These are triage hints, not official ATT&CK attribution.
+- **Deep PE inspection:** an additional bounded pass checks relocation, debug/PDB, TLS callback, and Authenticode directory structures and appends notes/evidence without executing the sample.
+- **HTML reports:** use `--html <path>` in the CLI or **Export -> Export HTML report** in ImGui. Reports are self-contained, use inline CSS, escape dynamic text, include bounded script/archive/document sections when present, and make no external requests.
+- **Multi-sample workspace:** the **Workspace** tab supports Add current, Scan folder, Save, Reload, Clear, Open, Set compare, Remove, progress, and cancellation. Folder scans are capped at 4096 visited entries and 64 paths per job. Metadata is stored in `%LOCALAPPDATA%\VirusSense\workspace.json` (64 samples, 64 MiB cap); raw JSON is not persisted. Open verifies the saved SHA-256 before reanalysis.
+- **UI preferences:** `%LOCALAPPDATA%\VirusSense\ui_preferences.json` stores avatar/theme/Ghidra/rules settings, up to 32 recent files, and up to 32 profiles. Failed loads are fail-closed and never overwrite valid saved data.
+- **Navigation and productivity:** Ctrl+K opens the command palette. Graph and CFG filters reduce displayed nodes/edges and report caps. Decompiled provides pseudocode filtering, a function index with containing-function fallback, scrolling, and pseudocode export.
+- **Tests:** CMake builds `vs_research_tests` for custom rules, full behavior-map determinism, deep-PE idempotence, HTML escaping and sections, JSON nesting limits, workspace round-trip, and deterministic malformed-input fuzzing. Integration tests also cover `--rules`, `behavior_map`, `--html`, and rules/output/input path collisions.
+
+## Analysis Intelligence 2.0 (offline and local-only)
+
+- **Rule intelligence:** custom rules now receive lint checks for duplicate tags, insufficient distinct tags and duplicate signatures, plus assignment-aware dry-run coverage and matched evidence counts.
+- **Score explanations:** Understanding Mode explains category contributions and raw-versus-capped scoring in plain language.
+- **Deep PE:** bounded delay-import and exception-directory inspection complements the existing relocation, debug, TLS and Authenticode passes.
+- **Plain-language diff:** semantic report comparison explains heuristic score/category changes without claiming proof of intent or safety.
+- **Documentation:** see `docs/analysis-intelligence-2.md`; the 115-item roadmap remains a planning backlog, not a completion claim.
+
+## Understanding Mode 1.0 (offline and local-only)
+
+- **Plain language for every analyst:** the deterministic `understanding` object explains the current verdict, confidence, evidence, limitations, and safe next steps without executing the sample or contacting a service.
+- **CLI:** use `--explain` for a plain-text explanation. It cannot be combined with a stdout JSON/Markdown/HTML report.
+- **Reports:** JSON, self-contained HTML, and Markdown include the Understanding Mode section while preserving the original technical evidence.
+- **ImGui:** the **Plain language** checkbox enables the **Understand** tab; **Export -> Export plain-language report** writes UTF-8 text. Explanations are invalidated when the file or custom rules change.
+- **Accuracy:** confidence describes evidence availability, not a probability of safety. Static analysis can miss packed or dynamic behavior; a low score is not a guarantee.
+- **Documentation:** see `docs/understanding-mode.md` for the delivered batch and `docs/roadmap-115.md` for the 115-item planning backlog. Backlog items are not completion claims.
+
+## Лицензия
+
+MIT. Инструмент для защиты и исследований; статический скор — не приговор,
+проверяйте находки перед действиями.

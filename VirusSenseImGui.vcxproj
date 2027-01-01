@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{6F3A9C21-74B2-4D18-9E6A-2C8F45A17D90}</ProjectGuid>
+    <RootNamespace>VirusSenseImGui</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <VcpkgApplocalDeps>false</VcpkgApplocalDeps>
+    <ImGuiIncludeDir>C:\Projects\vcpkg\installed\x64-windows\include</ImGuiIncludeDir>
+    <ImGuiBackendDir>C:\Projects\vcpkg\buildtrees\imgui\src\v1.93.1-4cde70f38a.clean\backends</ImGuiBackendDir>
+    <CapstoneIncludeDir>C:\Users\User\.vibe\scratch\a82e08db-1930-4963-a69d-835066c479d7\capstone-src\include</CapstoneIncludeDir>
+    <CapstoneLibDir>C:\Users\User\.vibe\scratch\a82e08db-1930-4963-a69d-835066c479d7\capstone-src\msvc\capstone_static\x64\Release</CapstoneLibDir>
+    <DirectXLibDir>C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64</DirectXLibDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="Shared" />
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(ProjectDir)build-vs\Debug\</OutDir>
+    <IntDir>$(ProjectDir)build-vs\obj\Debug\ImGui\</IntDir>
+    <TargetName>virussense_imgui</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(ProjectDir)build-vs\Release\</OutDir>
+    <IntDir>$(ProjectDir)build-vs\obj\Release\ImGui\</IntDir>
+    <TargetName>virussense_imgui</TargetName>
+    <CapstoneLibDir>C:\Users\User\.vibe\scratch\a82e08db-1930-4963-a69d-835066c479d7\capstone-src\msvc\capstone_static\x64\Release</CapstoneLibDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <CapstoneLibDir>C:\Users\User\.vibe\scratch\a82e08db-1930-4963-a69d-835066c479d7\capstone-src\msvc\capstone_static\x64\Debug</CapstoneLibDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;NOMINMAX;UNICODE;_UNICODE;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ImGuiIncludeDir);$(ImGuiBackendDir);$(CapstoneIncludeDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EntryPoint>WinMain</EntryPoint>
+      <AdditionalLibraryDirectories>C:\Projects\vcpkg\installed\x64-windows\debug\lib;$(CapstoneLibDir);$(DirectXLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>imguid.lib;capstone.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;comdlg32.lib;shell32.lib;imm32.lib;windowscodecs.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;NOMINMAX;UNICODE;_UNICODE;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ImGuiIncludeDir);$(ImGuiBackendDir);$(CapstoneIncludeDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EntryPoint>WinMain</EntryPoint>
+      <AdditionalLibraryDirectories>C:\Projects\vcpkg\installed\x64-windows\lib;$(CapstoneLibDir);$(DirectXLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>imgui.lib;capstone.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;comdlg32.lib;shell32.lib;imm32.lib;windowscodecs.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\imgui_win.cpp" />
+    <ClCompile Include="src\gui_json.cpp" />
+    <ClCompile Include="src\gui_inspect.cpp" />
+    <ClCompile Include="src\disasm.cpp" />
+    <ClCompile Include="src\code_view.cpp" />
+    <ClCompile Include="src\decompiler.cpp" />
+    <ClCompile Include="src\analysis_runner.cpp" />
+    <ClCompile Include="src\diff.cpp" />
+    <ClCompile Include="src\export.cpp" />
+    <ClCompile Include="src\cluster.cpp" />
+    <ClCompile Include="src\bookmarks.cpp" />
+    <ClCompile Include="src\workspace.cpp" />
+    <ClCompile Include="src\ui_preferences.cpp" />
+    <ClCompile Include="src\main.cpp">
+      <PreprocessorDefinitions>VIRUSSENSE_NO_MAIN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="src\core\*.cpp" />
+    <ClCompile Include="src\intel\*.cpp" />
+    <ClCompile Include="src\parsers\*.cpp" />
+    <ClCompile Include="src\report\*.cpp" />
+    <ClCompile Include="$(ImGuiBackendDir)\imgui_impl_win32.cpp" />
+    <ClCompile Include="$(ImGuiBackendDir)\imgui_impl_dx11.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\**\*.hpp" />
+    <ClInclude Include="src\**\*.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="assets\avatar.jpg" />
+    <None Include="ghidra_scripts\DecompileVirusSense.java" />
+    <ResourceCompile Include="resources.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyAvatarAsset" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)assets" />
+    <Copy SourceFiles="$(ProjectDir)assets\avatar.jpg" DestinationFiles="$(OutDir)assets\avatar.jpg" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyDecompilerScript" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)ghidra_scripts" />
+    <Copy SourceFiles="$(ProjectDir)ghidra_scripts\DecompileVirusSense.java" DestinationFiles="$(OutDir)ghidra_scripts\DecompileVirusSense.java" SkipUnchangedFiles="true" />
+  </Target>
+  <ImportGroup Label="ExtensionTargets" />
+</Project>

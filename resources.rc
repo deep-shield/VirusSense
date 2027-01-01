@@ -1,0 +1,5 @@
+#include <windows.h>
+
+#define IDR_AVATAR_JPEG 101
+
+IDR_AVATAR_JPEG RCDATA "assets\\avatar.jpg"

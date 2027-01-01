@@ -1,0 +1,15 @@
+build/
+build-vs/
+out/
+cmake-build-*/
+.vs/
+.vscode/
+*.obj
+*.o
+*.exe
+*.pdb
+*.json.report
+*.vcxproj.user
+Source1.cpp
+__pycache__/
+tools/ghidra/
