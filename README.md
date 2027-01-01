@@ -13,6 +13,12 @@ without a dependency on the Windows API).
 
 ![Decompiled functions](docs/screenshots/decompiled-functions.png)
 
+## VirusTotal reference
+
+[VirusTotal file report](https://www.virustotal.com/gui/file/559892c929d27b281990b01df28ad24222428ee4dc9e72f3a1b1baf93d1f4ea3)
+
+Do not trust this file or this link blindly. An antivirus engine can flag a file because of a known signature or heuristic behavior, but the exact reason for this file cannot be determined from the hash alone. The detection names and details in the VirusTotal report are required. Even my assessment should not be treated as a guarantee.
+
 ## Features
 
 | Format | Capabilities |
