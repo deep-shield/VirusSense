@@ -7,9 +7,11 @@
 
 ## Скриншоты
 
-![VirusSense ImGui workspace](docs/screenshots/imgui-workspace.png)
+![Сводка статического анализа](docs/screenshots/analysis-summary.png)
 
-![Проверка Authenticode-подписи](docs/screenshots/authenticode-check.png)
+![Декомпиляция через Ghidra](docs/screenshots/decompiled-running.png)
+
+![Псевдокод функций](docs/screenshots/decompiled-functions.png)
 
 ## Что умеет
 
