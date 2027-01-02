@@ -5,6 +5,8 @@ Offline static triage tool for suspicious files, written in C++17.
 and without conflicting with antivirus software. It works on Windows and Linux (with its own PE parser,
 without a dependency on the Windows API).
 
+Linux CLI build instructions: see `README-linux.md` and `scripts/build-linux.sh`.
+
 ## Screenshots
 
 ![Static analysis summary](docs/screenshots/analysis-summary.png)
